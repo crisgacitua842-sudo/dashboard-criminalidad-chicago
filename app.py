@@ -13,7 +13,7 @@ COLORES_ANIO = {"2015": GRIS, "2016": ROJO}
 DIAS = ["Lun", "Mar", "Mie", "Jue", "Vie", "Sab", "Dom"]
 MESES = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"]
 # Mismos colores para las mismas categorias en todos los graficos
-COLORES_CAT = {"Con arresto": ROJO, "Sin arresto": GRIS, "Doméstico": ROJO, "No doméstico": GRIS}
+COLORES_CAT = {"Con arresto": ROJO, "Sin arresto": GRIS, "Doméstico": ROJO, "No doméstico": GRIS, "OTRO": "#C9C3B8"}
 
 # Nombres de las 77 Community Areas de Chicago
 AREAS = {
