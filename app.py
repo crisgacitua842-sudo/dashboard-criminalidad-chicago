@@ -178,6 +178,7 @@ with tab2:
                             hover_data={"Delitos": True, "Hora del día": False},
                             labels={"Anio": "Año", "Porcentaje": "Delitos del año (%)", "Delitos": "Cantidad de delitos"},
                             title="Reparto de los delitos por hora del día (%)")
+        fig.update_layout(margin={"l": 60, "r": 40})
         st.plotly_chart(fig, width="stretch")
         st.caption("Con todos los datos las dos líneas casi se superponen: el mínimo es a las 05 h (1,5 % de los delitos) "
                    "y el máximo a las 18 h (5,8 %). El horario no cambió entre 2015 y 2016.")
@@ -269,7 +270,7 @@ with tab4:
                                  labels={"Tipo": "Tipo de delito", "Lugar": "Lugar", "Domestico": "Violencia doméstica",
                                          "Arresto": "Arresto", "Arresto del tipo": "Arresto del tipo (%)"},
                                  title=f"Cómo se combinan tipo, lugar, violencia doméstica y arresto "
-                                       f"(muestra de {numero(len(paralelas))}, random_state=42)")
+                                       f"(muestra de {numero(len(paralelas))}, random_state=42)", height=560)
     fig.update_layout(margin={"l": 150})
     st.plotly_chart(fig, width="stretch")
     st.caption("El color de cada banda es el % de arresto de su tipo de delito: las bandas rojas (narcóticos) terminan casi "
