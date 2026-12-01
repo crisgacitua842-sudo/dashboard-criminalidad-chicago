@@ -1,5 +1,5 @@
 # Dashboard: Patrones de criminalidad en Chicago (2015-2016)
-# Taller de Visualizacion de la Informacion 2026-2 - Version beta 2.1.0
+# Taller de Visualizacion de la Informacion 2026-2 - Version 3.0.0
 
 import pandas as pd
 import plotly.express as px
@@ -11,6 +11,9 @@ ROJO = "#B0262E"
 GRIS = "#8E939A"
 COLORES_ANIO = {"2015": GRIS, "2016": ROJO}
 DIAS = ["Lun", "Mar", "Mie", "Jue", "Vie", "Sab", "Dom"]
+MESES = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"]
+# Mismos colores para las mismas categorias en todos los graficos
+COLORES_CAT = {"Con arresto": ROJO, "Sin arresto": GRIS, "Doméstico": ROJO, "No doméstico": GRIS}
 
 # Nombres de las 77 Community Areas de Chicago
 AREAS = {
@@ -65,7 +68,7 @@ st.markdown(
 )
 st.caption(
     "Para equipos de planificación de patrullaje. Datos: Crimes in Chicago (Kaggle), "
-    "528.455 delitos limpios del Certamen 2. Versión beta 2.1.0."
+    "528.455 delitos limpios del Certamen 2. Versión 3.0.0."
 )
 
 # Sidebar: filtros globales (afectan a todo el dashboard)
@@ -124,89 +127,155 @@ with tab1:
         st.plotly_chart(fig, width="stretch")
     with c2:
         top8 = dff["Primary Type"].value_counts().head(8).index
-        arbol = dff[dff["Primary Type"].isin(top8)].groupby(["Primary Type", "Arresto"]).size().reset_index(name="Delitos")
+        d8 = dff[dff["Primary Type"].isin(top8)]
+        arbol = d8.groupby(["Primary Type", "Arresto"]).size().reset_index(name="Delitos")
+        # Datos de cada tipo para el tooltip (son iguales en sus dos hojas, por eso tambien salen en el tipo)
+        por_tipo = d8.groupby("Primary Type").agg(Total=("Arrest", "size"), Pct_arresto=("Arrest", "mean")).reset_index()
+        por_tipo["Pct_arresto"] = (por_tipo["Pct_arresto"] * 100).round(1)
+        arbol = arbol.merge(por_tipo, on="Primary Type")
         fig = px.treemap(arbol, path=["Primary Type", "Arresto"], values="Delitos", color="Arresto",
                          color_discrete_map={"Con arresto": ROJO, "Sin arresto": "#D9D5CF", "(?)": "#F4F2EE"},
+                         hover_name="Primary Type",
+                         hover_data={"Total": True, "Pct_arresto": True, "Arresto": False},
+                         labels={"labels": "Grupo", "parent": "Tipo", "id": "Ruta", "Total": "Delitos del tipo",
+                                 "Pct_arresto": "Arresto del tipo (%)"},
                          title="Arresto dentro de los 8 tipos más frecuentes")
-        fig.update_traces(hovertemplate="%{label}<br>Delitos: %{value:,}<br>%{percentParent:.1%} de su tipo<extra></extra>")
         st.plotly_chart(fig, width="stretch")
 
 # ---------------- Cuando ----------------
 with tab2:
     c1, c2 = st.columns(2)
     with c1:
-        por_mes = dff.groupby(["Anio", "Mes"]).size().reset_index(name="Delitos")
+        por_mes = dff.groupby(["Anio", "Mes"]).agg(Delitos=("Arrest", "size"), Arrestos=("Arrest", "sum")).reset_index()
+        por_mes["Nombre mes"] = por_mes["Mes"].map(dict(enumerate(MESES, start=1)))
         fig = px.line(por_mes, x="Mes", y="Delitos", color="Anio", markers=True, color_discrete_map=COLORES_ANIO,
-                      labels={"Anio": "Año", "Mes": "Mes (1 = enero)", "Delitos": "Cantidad de delitos"},
+                      hover_name="Nombre mes", hover_data={"Arrestos": True, "Mes": False},
+                      labels={"Anio": "Año", "Mes": "Mes (1 = enero)", "Delitos": "Cantidad de delitos",
+                              "Arrestos": "Delitos con arresto"},
                       title="Delitos por mes")
         fig.update_xaxes(dtick=1)
         st.plotly_chart(fig, width="stretch")
     with c2:
-        arresto_mes = (dff.groupby(["Anio", "Mes"])["Arrest"].mean() * 100).round(2).reset_index(name="Arresto")
+        arresto_mes = dff.groupby(["Anio", "Mes"]).agg(Arresto=("Arrest", "mean"), Delitos=("Arrest", "size")).reset_index()
+        arresto_mes["Arresto"] = (arresto_mes["Arresto"] * 100).round(2)
+        arresto_mes["Nombre mes"] = arresto_mes["Mes"].map(dict(enumerate(MESES, start=1)))
         fig = px.line(arresto_mes, x="Mes", y="Arresto", color="Anio", markers=True, color_discrete_map=COLORES_ANIO,
-                      labels={"Anio": "Año", "Mes": "Mes (1 = enero)", "Arresto": "Delitos con arresto (%)"},
+                      hover_name="Nombre mes", hover_data={"Delitos": True, "Mes": False},
+                      labels={"Anio": "Año", "Mes": "Mes (1 = enero)", "Arresto": "Delitos con arresto (%)",
+                              "Delitos": "Delitos del mes"},
                       title="Porcentaje de delitos con arresto por mes")
         fig.update_xaxes(dtick=1)
         st.plotly_chart(fig, width="stretch")
 
-    tabla = pd.crosstab(dff["Dia"], dff["Hora"]).reindex(DIAS).fillna(0)
-    fig = px.imshow(tabla, color_continuous_scale="Reds", aspect="auto",
-                    labels={"x": "Hora del día (0 a 23)", "y": "Día de la semana", "color": "Delitos"},
-                    title="Delitos por día de la semana y hora")
-    fig.update_xaxes(dtick=1)
-    st.plotly_chart(fig, width="stretch")
+    c3, c4 = st.columns([2, 3])
+    with c3:
+        # Radar: como se reparten los delitos de cada año entre las 24 horas
+        radar = dff.groupby(["Anio", "Hora"]).size().reset_index(name="Delitos")
+        radar["Porcentaje"] = (radar["Delitos"] / radar.groupby("Anio")["Delitos"].transform("sum") * 100).round(2)
+        radar["Hora del día"] = radar["Hora"].astype(str).str.zfill(2) + " h"
+        fig = px.line_polar(radar, r="Porcentaje", theta="Hora del día", color="Anio", line_close=True, markers=True,
+                            color_discrete_map=COLORES_ANIO, hover_name="Hora del día",
+                            hover_data={"Delitos": True, "Hora del día": False},
+                            labels={"Anio": "Año", "Porcentaje": "Delitos del año (%)", "Delitos": "Cantidad de delitos"},
+                            title="Reparto de los delitos por hora del día (%)")
+        st.plotly_chart(fig, width="stretch")
+        st.caption("Con todos los datos las dos líneas casi se superponen: el mínimo es a las 05 h (1,5 % de los delitos) "
+                   "y el máximo a las 18 h (5,8 %). El horario no cambió entre 2015 y 2016.")
+    with c4:
+        tabla = pd.crosstab(dff["Dia"], dff["Hora"]).reindex(DIAS).fillna(0)
+        fig = px.imshow(tabla, color_continuous_scale="Reds", aspect="auto",
+                        labels={"x": "Hora del día (0 a 23)", "y": "Día de la semana", "color": "Cantidad de delitos"},
+                        title="Delitos por día de la semana y hora")
+        fig.update_xaxes(dtick=1)
+        st.plotly_chart(fig, width="stretch")
 
 # ---------------- Donde ----------------
 with tab3:
+    # Coordenadas validas: dentro del rectangulo de Chicago (descarta nulos, ceros y puntos fuera de la ciudad)
+    validas = dff["Latitude"].between(41.6, 42.1) & dff["Longitude"].between(-88, -87.5)
     nulos = dff["Latitude"].isnull().sum()
     ceros = ((dff["Latitude"] == 0) | (dff["Longitude"] == 0)).sum()
-    fuera = ((dff["Latitude"] < 41.6) | (dff["Latitude"] > 42.1) | (dff["Longitude"] < -88) | (dff["Longitude"] > -87.5)).sum()
-    df_mapa = dff.dropna(subset=["Latitude", "Longitude"])
+    fuera = len(dff) - validas.sum() - nulos - ceros
+    df_mapa = dff[validas]
     st.caption(
         f"Coordenadas inválidas: {numero(nulos)} sin ubicación, {numero(ceros)} en cero y {numero(fuera)} fuera de Chicago. "
         f"Se excluyen solo de los mapas; quedan {numero(len(df_mapa))} delitos con ubicación."
     )
 
-    centro = {"lat": 41.835, "lon": -87.70}
-    # Control local: color de los puntos
-    color_por = st.selectbox("Color de los puntos", ["Tipo de delito", "Arresto", "Violencia doméstica"], key="sel_color")
-    muestra = df_mapa.sample(min(30000, len(df_mapa)), random_state=42).copy()
-    top8_mapa = df_mapa["Primary Type"].value_counts().head(8).index
-    muestra["Tipo de delito"] = muestra["Primary Type"].where(muestra["Primary Type"].isin(top8_mapa), "OTRO")
-    muestra["Violencia doméstica"] = muestra["Domestico"]
-    orden = {"Tipo de delito": list(top8_mapa) + ["OTRO"], "Arresto": ["Con arresto", "Sin arresto"],
-             "Violencia doméstica": ["Doméstico", "No doméstico"]}
-    fig = px.scatter_map(muestra, lat="Latitude", lon="Longitude", color=color_por,
-                         category_orders=orden, hover_name="Primary Type",
-                         hover_data={"Area": True, "Location Description": True, "Date": "|%d-%m-%Y %H:%M",
-                                     "Latitude": False, "Longitude": False, color_por: False},
-                         labels={"Area": "Community Area", "Location Description": "Lugar", "Date": "Fecha"},
-                         center=centro, zoom=9.5, height=750, opacity=0.5, map_style="carto-positron",
-                         title=f"Mapa de puntos (muestra de {numero(len(muestra))}, random_state=42)")
-    fig.update_traces(marker={"size": 4})
-    st.plotly_chart(fig, width="stretch")
+    if df_mapa.empty:
+        st.info("Con estos filtros no quedan delitos con ubicación para dibujar en el mapa.")
+    else:
+        centro = {"lat": 41.835, "lon": -87.70}
+        # Control local: color de los puntos
+        color_por = st.selectbox("Color de los puntos", ["Tipo de delito", "Arresto", "Violencia doméstica"], key="sel_color")
+        muestra = df_mapa.sample(min(30000, len(df_mapa)), random_state=42).copy()
+        top8_mapa = df_mapa["Primary Type"].value_counts().head(8).index
+        muestra["Tipo de delito"] = muestra["Primary Type"].where(muestra["Primary Type"].isin(top8_mapa), "OTRO")
+        muestra["Violencia doméstica"] = muestra["Domestico"]
+        orden = {"Tipo de delito": list(top8_mapa) + ["OTRO"], "Arresto": ["Con arresto", "Sin arresto"],
+                 "Violencia doméstica": ["Doméstico", "No doméstico"]}
+        fig = px.scatter_map(muestra, lat="Latitude", lon="Longitude", color=color_por,
+                             category_orders=orden, color_discrete_map=COLORES_CAT, hover_name="Primary Type",
+                             hover_data={"Area": True, "Location Description": True, "Date": "|%d-%m-%Y %H:%M",
+                                         "Arresto": True, "Latitude": False, "Longitude": False, color_por: False},
+                             labels={"Area": "Community Area", "Location Description": "Lugar", "Date": "Fecha"},
+                             center=centro, zoom=9.5, height=750, opacity=0.5, map_style="carto-positron",
+                             title=f"Mapa de puntos (muestra de {numero(len(muestra))}, random_state=42)")
+        fig.update_traces(marker={"size": 4})
+        st.plotly_chart(fig, width="stretch")
 
-    # Se agrupan los delitos en celdas de 0,001 grados para no dibujar medio millon de puntos
-    grilla = df_mapa.assign(Latitud=df_mapa["Latitude"].round(3), Longitud=df_mapa["Longitude"].round(3))
-    grilla = grilla.groupby(["Latitud", "Longitud"]).size().reset_index(name="Delitos")
-    fig = px.density_map(grilla, lat="Latitud", lon="Longitud", z="Delitos", radius=8,
-                         hover_data={"Delitos": True, "Latitud": ":.3f", "Longitud": ":.3f"},
-                         center=centro, zoom=9.5, height=750, map_style="carto-positron",
-                         color_continuous_scale="Reds",
-                         title="Mapa de densidad (delitos por celda de 0,001 grados)")
-    st.plotly_chart(fig, width="stretch")
+        top_areas = df_mapa["Area"].value_counts().head(3)
+        st.markdown(
+            "**Lectura del mapa de puntos (con todos los datos).** Los puntos se juntan en el centro (Loop y Near North Side) "
+            "y en el oeste (Austin, Humboldt Park y los Garfield Park). Al colorear por tipo, el centro es sobre todo hurto "
+            "(THEFT) y el oeste mezcla agresiones (BATTERY) y narcóticos. Al colorear por arresto, los puntos con arresto "
+            "aparecen más en el oeste, donde están los casos de drogas. El extremo norte y O'Hare casi no tienen puntos. "
+            "Esto implica que no basta con poner más patrullas: el tipo de respuesta tiene que cambiar según la zona."
+        )
+        st.caption("Con los filtros actuales, las áreas con más delitos son: "
+                   + ", ".join(f"{a} ({numero(n)})" for a, n in top_areas.items()) + ".")
 
-    st.markdown(
-        "**Interpretación (con todos los datos).** Los delitos se concentran en dos núcleos a la misma latitud, cerca de 41,88: "
-        "el centro (Loop y Near North Side), compacto y con la mayor densidad, y el oeste (Austin, West Garfield Park y "
-        "Humboldt Park), que es la zona más extensa. En el sur hay focos más débiles entre 41,74 y 41,80 (Englewood, "
-        "Greater Grand Crossing y South Shore). El norte tiene poca actividad y O'Hare aparece como un punto aislado al noroeste. "
-        "Esto implica que el patrullaje no debería repartirse de forma pareja: el centro concentra hurtos y el oeste y el sur, "
-        "violencia, casos domésticos y narcóticos."
-    )
+        # Se agrupan los delitos en celdas de 0,001 grados para no dibujar medio millon de puntos
+        grilla = df_mapa.assign(Latitud=df_mapa["Latitude"].round(3), Longitud=df_mapa["Longitude"].round(3))
+        grilla = grilla.groupby(["Latitud", "Longitud"]).size().reset_index(name="Delitos")
+        fig = px.density_map(grilla, lat="Latitud", lon="Longitud", z="Delitos", radius=8,
+                             hover_data={"Delitos": True, "Latitud": ":.3f", "Longitud": ":.3f"},
+                             labels={"Delitos": "Delitos en la celda"},
+                             center=centro, zoom=9.5, height=750, map_style="carto-positron",
+                             color_continuous_scale="Reds",
+                             title="Mapa de densidad (delitos por celda de 0,001 grados)")
+        st.plotly_chart(fig, width="stretch")
+
+        st.markdown(
+            "**Lectura del mapa de densidad (con todos los datos).** La zona más intensa es el Loop, cerca de la latitud 41,88. "
+            "La segunda mancha es el oeste, más extensa pero menos concentrada. En el sur hay focos más débiles entre 41,74 "
+            "y 41,80 (Englewood, Greater Grand Crossing y South Shore). El norte se ve casi vacío y O'Hare aparece como un "
+            "punto aislado al noroeste. Esto sugiere reforzar el centro en los horarios de hurto y mantener patrullaje "
+            "constante en el oeste y el sur."
+        )
 
 # ---------------- Relaciones ----------------
 with tab4:
+    # Categorias paralelas: como se combinan tipo, lugar, violencia domestica y arresto
+    paralelas = dff.sample(min(30000, len(dff)), random_state=42).copy()
+    top_tipos = dff["Primary Type"].value_counts().head(6).index
+    top_lugares = dff["Location Description"].value_counts().head(4).index
+    paralelas["Tipo"] = paralelas["Primary Type"].where(paralelas["Primary Type"].isin(top_tipos), "OTRO")
+    paralelas["Lugar"] = paralelas["Location Description"].where(paralelas["Location Description"].isin(top_lugares), "OTRO")
+    # Color continuo: % de arresto del tipo de delito de cada fila
+    paralelas["Arresto del tipo"] = (paralelas.groupby("Tipo")["Arrest"].transform("mean") * 100).round(1)
+    fig = px.parallel_categories(paralelas, dimensions=["Tipo", "Lugar", "Domestico", "Arresto"],
+                                 color="Arresto del tipo", color_continuous_scale="Reds",
+                                 labels={"Tipo": "Tipo de delito", "Lugar": "Lugar", "Domestico": "Violencia doméstica",
+                                         "Arresto": "Arresto", "Arresto del tipo": "Arresto del tipo (%)"},
+                                 title=f"Cómo se combinan tipo, lugar, violencia doméstica y arresto "
+                                       f"(muestra de {numero(len(paralelas))}, random_state=42)")
+    fig.update_layout(margin={"l": 150})
+    st.plotly_chart(fig, width="stretch")
+    st.caption("El color de cada banda es el % de arresto de su tipo de delito: las bandas rojas (narcóticos) terminan casi "
+               "todas en «Con arresto» y las claras (hurto, daño) en «Sin arresto». Al pasar el cursor por una categoría "
+               "se ve cuántos delitos tiene y qué parte de la muestra representa.")
+
     areas = dff.groupby("Area").agg(
         Delitos=("Primary Type", "size"),
         Arresto=("Arrest", "mean"),
@@ -223,7 +292,8 @@ with tab4:
                              "Domestico": "Domésticos (%)"},
                      title="Arresto y narcóticos en las 77 Community Areas (tamaño = cantidad de delitos)")
     st.plotly_chart(fig, width="stretch")
-    if len(areas) > 2:
+    # La correlacion solo tiene sentido si las dos columnas varian entre areas
+    if len(areas) > 2 and areas["Narcoticos"].std() > 0 and areas["Arresto"].std() > 0:
         r = areas["Narcoticos"].corr(areas["Arresto"])
         st.caption(f"Correlación de Pearson entre % de narcóticos y % de arresto con los filtros actuales: {r:.2f}".replace(".", ","))
     st.caption("Si filtras por tipo de delito, los porcentajes se calculan dentro de los tipos elegidos.")
