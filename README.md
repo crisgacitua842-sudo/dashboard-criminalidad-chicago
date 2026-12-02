@@ -23,6 +23,7 @@ Versión final 3.0.0 (Hito 2). La beta que presentamos en el Hito 1 quedó en el
 
 ## Cambios desde la beta
 
+- Foto de Chicago y un párrafo de contexto al inicio, que fue lo que nos pidió el profesor en el Hito 1
 - Categorías paralelas con color continuo
 - Radar por hora con line_close=True
 - hover_data en los gráficos que no lo tenían
@@ -34,6 +35,8 @@ Versión final 3.0.0 (Hito 2). La beta que presentamos en el Hito 1 quedó en el
 Crimes in Chicago, de Kaggle: https://www.kaggle.com/datasets/currie32/crimes-in-chicago
 
 Usamos el archivo limpio del Certamen 2 (años 2015 y 2016, 528.455 delitos), que está en la carpeta data. Pesa 7 MB, así que no hizo falta trabajar con una muestra. Solo el mapa de puntos y las categorías paralelas usan 30.000 delitos elegidos al azar (random_state=42) para que carguen rápido. La limpieza está en preparar_datos.py.
+
+La foto del encabezado es "Chicago from North Avenue Beach June 2015 panorama 2", de King of Hearts, en Wikimedia Commons (CC BY-SA 3.0).
 
 ## Cómo ejecutarla
 

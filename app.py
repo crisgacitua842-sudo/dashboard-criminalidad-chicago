@@ -61,10 +61,24 @@ def cargar_datos():
 df = cargar_datos()
 
 # Encabezado
+# Foto de Chicago para dar contexto (Wikimedia Commons, CC BY-SA 3.0)
+FOTO_CHICAGO = ("https://upload.wikimedia.org/wikipedia/commons/thumb/5/5f/"
+                "Chicago_from_North_Avenue_Beach_June_2015_panorama_2.jpg/"
+                "1920px-Chicago_from_North_Avenue_Beach_June_2015_panorama_2.jpg")
+st.image(FOTO_CHICAGO, width="stretch",
+         caption="Chicago desde North Avenue Beach, junio de 2015. Foto: King of Hearts, Wikimedia Commons (CC BY-SA 3.0).")
+
 st.title("Patrones de criminalidad en Chicago, 2015-2016")
 st.markdown(
     "**Pregunta del dashboard:** ¿dónde, cuándo y qué tipo de delitos se concentran en Chicago, "
     "y cómo cambió el arresto en 2016?"
+)
+st.markdown(
+    "**Contexto.** Chicago (Illinois) es la tercera ciudad más poblada de Estados Unidos, con cerca de "
+    "2,7 millones de habitantes repartidos en 77 áreas comunitarias (Community Areas). Cada delito que "
+    "registra la policía de Chicago queda con su tipo, lugar, fecha, hora, ubicación y si hubo arresto. "
+    "Aquí se usan los registros de 2015 y 2016: el total de delitos casi no cambió entre esos años, "
+    "pero los homicidios subieron y el arresto bajó."
 )
 st.caption(
     "Para equipos de planificación de patrullaje. Datos: Crimes in Chicago (Kaggle), "
